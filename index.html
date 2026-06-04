@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Laser Academy — Tactical Pro</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root {
+    --bg: #000000;
+    --elevated: #1C1C1E;
+    --elevated-2: #2C2C2E;
+    --separator: #38383A;
+    --primary: #FFFFFF;
+    --secondary: #8E8E93;
+    --tertiary: #48484A;
+    --red: #FF453A;
+    --green: #30D158;
+    --orange: #FF9F0A;
+    --blue: #0A84FF;
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 16px;
+    --r-xl: 24px;
+    --ease: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    width:100%; height:100%; background:var(--bg); color:var(--primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow:hidden; touch-action:none;
+  }
+
+  .screen {
+    position:fixed; inset:0; z-index:20;
+    display:flex; flex-direction:column;
+    opacity:0; pointer-events:none;
+    transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
+    transform: translateY(10px);
+    background:var(--bg);
+  }
+  .screen.active { opacity:1; pointer-events:auto; transform: translateY(0); }
+
+  #cameraLayer {
+    position:fixed; inset:0; z-index:0;
+    background:#000; display:flex; align-items:center; justify-content:center;
+  }
+  #cameraVideo { position:absolute; max-width:100%; max-height:100%; object-fit:contain; z-index:1; }
+  #overlayCanvas { position:absolute; inset:0; z-index:5; width:100%; height:100%; pointer-events:none; }
+  #analysisCanvas { display:none; }
+  
+  #markerLayer { position:absolute; inset:0; z-index:25; pointer-events:none; }
+
+  /* شاشة الترحيب */
+  #welcomeScreen { align-items:center; justify-content:center; z-index:100; background:var(--bg); }
+  .welcome-icon {
+    width:100px; height:100px; border:3px solid var(--red); border-radius:50%;
+    display:flex; align-items:center; justify-content:center; position:relative; margin-bottom:32px;
+  }
+  .welcome-icon::after { content:''; position:absolute; width:10px; height:10px; background:var(--red); border-radius:50%; }
+  .welcome-title { font-size:32px; font-weight:700; margin-bottom:8px; text-align:center; }
+  .welcome-subtitle { font-size:15px; color:var(--secondary); margin-bottom:48px; text-align:center; line-height:1.5; }
+  
+  .ios-btn {
+    appearance:none; border:none; outline:none; display:flex; align-items:center; justify-content:center;
+    width:calc(100% - 48px); max-width:360px; padding:16px 24px; border-radius:var(--r-md);
+    font-size:17px; font-weight:600; cursor:pointer; transition:transform 0.1s, opacity 0.1s;
+  }
+  .ios-btn:active { transform:scale(0.96); }
+  .ios-btn-primary { background:var(--red); color:#fff; }
+  .ios-btn-secondary { background:var(--elevated-2); color:var(--primary); border:1px solid var(--separator); margin-top:12px; }
+  .ios-btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+  /* شاشة المعايرة */
+  #calibrationScreen { background:transparent; }
+  .cal-header {
+    position:absolute; top:0; left:0; right:0; z-index:30;
+    padding:20px; padding-top:max(20px, env(safe-area-inset-top));
+    background:linear-gradient(180deg, rgba(0,0,0,0.7) 0%, transparent 100%);
+  }
+  .cal-header h2 { font-size:20px; font-weight:700; text-align:center; }
+  .cal-header p { font-size:13px; color:var(--secondary); text-align:center; margin-top:4px; }
+
+  .cal-marker {
+    position:absolute; width:60px; height:60px; z-index:35;
+    transform:translate(-50%, -50%); display:flex; align-items:center; justify-content:center;
+    pointer-events:auto; touch-action:none;
+  }
+  .cal-marker-ring {
+    width:36px; height:36px; border:3px solid var(--red); border-radius:50%;
+    background:rgba(255,69,58,0.2); box-shadow:0 0 15px rgba(255,69,58,0.4);
+    transition:transform 0.15s var(--ease-spring);
+  }
+  .cal-marker:active .cal-marker-ring { transform:scale(1.25); background:rgba(255,69,58,0.4); }
+  .cal-marker-label {
+    position:absolute; top:-20px; font-size:11px; font-weight:700; color:#fff;
+    background:rgba(0,0,0,0.75); padding:2px 6px; border-radius:4px; font-family:monospace;
+  }
+
+  .cal-footer {
+    position:absolute; bottom:0; left:0; right:0; z-index:30;
+    padding:20px; padding-bottom:max(20px, env(safe-area-inset-bottom));
+    background:linear-gradient(0deg, rgba(0,0,0,0.8) 0%, transparent 100%);
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+  }
+
+  /* شاشة اللوبي */
+  #lobbyScreen { background:rgba(0,0,0,0.6); backdrop-filter:blur(15px); -webkit-backdrop-filter:blur(15px); align-items:center; justify-content:center; }
+  .lobby-card {
+    width:calc(100% - 48px); max-width:340px; background:var(--elevated); border:1px solid var(--separator);
+    border-radius:var(--r-xl); padding:32px 24px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.5);
+  }
+  .lobby-status { display:inline-flex; align-items:center; gap:6px; background:rgba(48,209,88,0.15); color:var(--green); padding:6px 14px; border-radius:100px; font-size:13px; font-weight:600; margin-bottom:16px; }
+  .lobby-status::before { content:''; width:8px; height:8px; background:var(--green); border-radius:50%; }
+
+  /* شاشة الـ HUD */
+  #activeScreen { background:transparent; pointer-events:none; }
+  .hud-top { position:absolute; top:0; left:0; right:0; z-index:30; padding:16px; padding-top:max(16px, env(safe-area-inset-top)); display:flex; align-items:center; justify-content:space-between; pointer-events:auto; }
+  .hud-timer { font-family:monospace; font-size:22px; font-weight:600; color:var(--primary); background:rgba(0,0,0,0.5); backdrop-filter:blur(10px); padding:6px 14px; border-radius:var(--r-sm); }
+  .hud-stat-group { display:flex; gap:8px; }
+  .hud-stat { padding:6px 12px; border-radius:var(--r-sm); background:rgba(255,255,255,0.08); text-align:center; min-width:65px; backdrop-filter:blur(10px); }
+  .hud-stat-label { font-size:9px; color:var(--secondary); text-transform:uppercase; }
+  .hud-stat-value { font-size:16px; font-weight:700; font-family:monospace; }
+  
+  .hud-actions-group { display:flex; gap:6px; }
+  .hud-end-btn { padding:10px 16px; border-radius:var(--r-sm); background:var(--red); color:#fff; border:none; font-size:13px; font-weight:700; cursor:pointer; }
+  .hud-settings-btn { padding:10px 14px; border-radius:var(--r-sm); background:var(--elevated-2); color:var(--primary); border:1px solid var(--separator); font-size:14px; cursor:pointer; }
+
+  .hud-bottom { position:absolute; bottom:max(20px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); }
+  .hud-laser-dot { width:12px; height:12px; border-radius:50%; background:var(--tertiary); transition:all 0.1s; }
+  .hud-laser-dot.active { background:var(--red); box-shadow:0 0 15px 4px rgba(255,69,58,0.6); }
+
+  .score-popup { position:absolute; z-index:16; font-size:32px; font-weight:900; color:#fff; font-family:monospace; text-shadow:0 0 12px rgba(48,209,88,0.6), 0 2px 4px rgba(0,0,0,0.9); transition: transform 0.8s ease, opacity 0.8s ease; pointer-events:none; }
+
+  /* لوحة تقرير الإصابات */
+  #analyticsSheet {
+    position:fixed; left:0; right:0; bottom:0; z-index:200; background:var(--elevated);
+    border-radius:var(--r-xl) var(--r-xl) 0 0; border:1px solid var(--separator);
+    max-height:92vh; overflow-y:auto; transform:translateY(110%); transition:transform 0.4s var(--ease);
+    padding-bottom:max(24px, env(safe-area-inset-bottom));
+  }
+  #analyticsSheet.active { transform:translateY(0); }
+  .sheet-handle { width:40px; height:5px; border-radius:3px; background:var(--tertiary); margin:12px auto; }
+  .sheet-header { text-align:center; padding:0 24px 16px; border-bottom:1px solid var(--separator); }
+  .stats-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; padding:16px; }
+  .stat-tile { background:var(--elevated-2); border:1px solid var(--separator); border-radius:var(--r-lg); padding:14px; text-align:center; }
+  .stat-tile-label { font-size:11px; color:var(--secondary); margin-bottom:4px; }
+  .stat-tile-value { font-size:24px; font-weight:700; font-family:monospace; }
+  .stat-tile-value.red { color:var(--red); }
+  .stat-tile-value.green { color:var(--green); }
+  .stat-tile-value.orange { color:var(--orange); }
+  .target-preview-wrap { padding:0 16px 16px; }
+  .target-preview { width:100%; aspect-ratio:4/3; background:#0a0a0a; border-radius:var(--r-lg); border:1px solid var(--separator); }
+  .sheet-actions { display:flex; gap:10px; padding:0 16px; }
+  .sheet-actions .ios-btn { width:100%; max-width:none; }
+
+  #alertOverlay { position:fixed; inset:0; z-index:500; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; }
+  #alertOverlay.active { display:flex; }
+  .alert-card { width:calc(100% - 48px); max-width:320px; background:var(--elevated); border:1px solid var(--separator); border-radius:var(--r-xl); padding:24px; text-align:center; }
+  .alert-card h3 { font-size:18px; font-weight:700; margin-bottom:8px; color:var(--red); }
+  .alert-card p { font-size:14px; color:var(--secondary); line-height:1.5; margin-bottom:20px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="cameraLayer">
+    <video id="cameraVideo" autoplay playsinline muted></video>
+    <canvas id="overlayCanvas"></canvas>
+    <canvas id="analysisCanvas"></canvas>
+  </div>
+
+  <div id="welcomeScreen" class="screen active">
+    <div class="welcome-icon"></div>
+    <div class="welcome-title">Laser Academy Pro</div>
+    <div class="welcome-subtitle">نظام محاكاة الرماية الذكي وعزل الإضاءة<br>Tactical Shooting Simulator</div>
+    <button class="ios-btn ios-btn-primary" id="btnGrantCamera">السماح بتشغيل الكاميرا</button>
+  </div>
+
+  <div id="calibrationScreen" class="screen">
+    <div id="markerLayer"></div>
+    <div class="cal-header">
+      <h2>مرحلة معايرة الأبعاد</h2>
+      <p>اسحب الدوائر بدقة على زوايا الشاخص أو الشاشة المستهدفة</p>
+    </div>
+    <div class="cal-footer">
+      <button class="ios-btn ios-btn-primary" id="btnLockCalibration" disabled>قفل المعايرة والبيئة</button>
+    </div>
+  </div>
+
+  <div id="lobbyScreen" class="screen">
+    <div class="lobby-card">
+      <div class="lobby-status">تمت المعايرة بنجاح</div>
+      <div class="lobby-title">جاهز للرماية التكتيكية</div>
+      <div class="lobby-subtitle">تم دمج إسقاط المنظور وعزل الـ False Positives للبيئة المحيطة</div>
+      <button id="btnStartRound" style="width:100%; padding:16px; border-radius:12px; background:var(--red); color:#fff; border:none; font-size:18px; font-weight:700; cursor:pointer; margin-bottom:12px;">بدء جولة التدريب الحية</button>
+      <button class="ios-btn ios-btn-secondary" id="btnRecalibrate" style="width:100%; margin:0;">إعادة المعايرة</button>
+    </div>
+  </div>
+
+  <div id="activeScreen" class="screen">
+    <div class="hud-top">
+      <div class="hud-timer" id="hudTimer">00:00.00</div>
+      <div class="hud-stat-group">
+        <div class="hud-stat"><div class="hud-stat-label">الإصابات</div><div class="hud-stat-value" id="hudShots">0</div></div>
+        <div class="hud-stat"><div class="hud-stat-label">إجمالي النقاط</div><div class="hud-stat-value" id="hudScore">0</div></div>
+      </div>
+      <div class="hud-actions-group">
+        <button class="hud-settings-btn" id="btnToggleSettings">⚙️ الفلتر</button>
+        <button class="hud-end-btn" id="btnEndRound">إنهاء</button>
+      </div>
+    </div>
+
+    <div id="hudSettingsPanel" style="position:absolute; top:max(80px, env(safe-area-inset-top) + 70px); left:16px; right:16px; background:rgba(28,28,30,0.95); backdrop-filter:blur(15px); -webkit-backdrop-filter:blur(15px); border:1px solid var(--separator); padding:16px; border-radius:var(--r-md); z-index:40; display:none; flex-direction:column; gap:12px; pointer-events:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:14px; font-weight:700; color:var(--orange);">🎛️ ضبط حساسية الفلتر المباشر (عزل الـ False Positives)</span>
+        <button id="btnCloseSettings" style="background:none; border:none; color:var(--secondary); cursor:pointer; font-size:18px; padding:4px;">✕</button>
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+          <span>قوة عزل الليزر (Red Threshold):</span>
+          <span id="valRedThresh" style="font-family:monospace; font-weight:700; color:var(--red);">45</span>
+        </div>
+        <input type="range" id="slideRedThresh" min="15" max="150" value="45" style="width:100%; accent-color:var(--red); cursor:pointer;">
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+          <span>فلتر الضوء الأصفر/المحيط (Noise Threshold):</span>
+          <span id="valNoiseThresh" style="font-family:monospace; font-weight:700; color:var(--orange);">30</span>
+        </div>
+        <input type="range" id="slideNoiseThresh" min="5" max="100" value="30" style="width:100%; accent-color:var(--orange); cursor:pointer;">
+      </div>
+      <p style="font-size:11px; color:var(--secondary); line-height:1.4;">
+        💡 <b>نصيحة تكتيكية:</b> ارفع المؤشرات بالتدريج لو الغرفة بها ضوء أصفر قوي يسبب طلقات وهمية، وقللها لو الليزر خفيف ومش بيلقط.
+      </p>
+    </div>
+
+    <div class="hud-bottom"><div class="hud-laser-dot" id="hudLaserDot"></div></div>
+  </div>
+
+  <div id="analyticsSheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 style="font-size:20px;">تقرير جولة الرماية التكتيكي</h2>
+      <p id="analyticsDate" style="font-size:12px; color:var(--secondary); margin-top:4px;">--</p>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-tile"><div class="stat-tile-label">إجمالي الضربات المقبولة</div><div class="stat-tile-value red" id="anTotalShots">0</div></div>
+      <div class="stat-tile"><div class="stat-tile-label">نسبة الدقة الحسابية</div><div class="stat-tile-value green" id="anAccuracy">0%</div></div>
+      <div class="stat-tile"><div class="stat-tile-label">متوسط زمن رد الفعل</div><div class="stat-tile-value orange" id="anSplit">0.0s</div></div>
+      <div class="stat-tile"><div class="stat-tile-label">أعلى ضربة دقة</div><div class="stat-tile-value" id="anBest" style="color:var(--blue);">0</div></div>
+      <div class="stat-tile"><div class="stat-tile-label">إصابات داخل / خارج الزوايا</div><div class="stat-tile-value" id="anHitsMisses" style="font-size:18px; padding-top:4px;">0 / 0</div></div>
+      <div class="stat-tile"><div class="stat-tile-label">مدة الجولة الكلية</div><div class="stat-tile-value" id="anDuration">00:00</div></div>
+    </div>
+    <div class="target-preview-wrap"><canvas id="analyticsCanvas" class="target-preview" width="800" height="600"></canvas></div>
+    <div class="sheet-actions">
+      <button class="ios-btn ios-btn-primary" id="btnNewRound">جولة جديدة</button>
+      <button class="ios-btn ios-btn-secondary" id="btnSaveReport">حفظ التقرير كصورة</button>
+    </div>
+  </div>
+
+  <div id="alertOverlay">
+    <div class="alert-card">
+      <h3 id="alertTitle">تنبيه</h3>
+      <p id="alertMessage">--</p>
+      <button class="ios-btn ios-btn-primary" id="alertOk" style="width:100%;">موافق</button>
+    </div>
+  </div>
+</div>
+<script>
+const AppState = { WELCOME: 0, CALIBRATION: 1, LOBBY: 2, ACTIVE: 3, ANALYTICS: 4 };
+
+const els = {
+  welcomeScreen:      document.getElementById('welcomeScreen'),
+  calibrationScreen:  document.getElementById('calibrationScreen'),
+  lobbyScreen:        document.getElementById('lobbyScreen'),
+  activeScreen:       document.getElementById('activeScreen'),
+  analyticsSheet:     document.getElementById('analyticsSheet'),
+  cameraLayer:        document.getElementById('cameraLayer'),
+  cameraVideo:        document.getElementById('cameraVideo'),
+  overlayCanvas:      document.getElementById('overlayCanvas'),
+  analysisCanvas:     document.getElementById('analysisCanvas'),
+  markerLayer:        document.getElementById('markerLayer'),
+  btnGrantCamera:     document.getElementById('btnGrantCamera'),
+  btnLockCalibration: document.getElementById('btnLockCalibration'),
+  btnStartRound:      document.getElementById('btnStartRound'),
+  btnRecalibrate:     document.getElementById('btnRecalibrate'),
+  btnEndRound:        document.getElementById('btnEndRound'),
+  btnNewRound:        document.getElementById('btnNewRound'),
+  btnSaveReport:      document.getElementById('btnSaveReport'),
+  hudTimer:           document.getElementById('hudTimer'),
+  hudShots:           document.getElementById('hudShots'),
+  hudScore:           document.getElementById('hudScore'),
+  hudLaserDot:        document.getElementById('hudLaserDot'),
+  alertOverlay:       document.getElementById('alertOverlay'),
+  alertTitle:         document.getElementById('alertTitle'),
+  alertMessage:       document.getElementById('alertMessage'),
+  alertOk:            document.getElementById('alertOk'),
+  analyticsDate:      document.getElementById('analyticsDate'),
+  anTotalShots:       document.getElementById('anTotalShots'),
+  anAccuracy:         document.getElementById('anAccuracy'),
+  anSplit:            document.getElementById('anSplit'),
+  anBest:             document.getElementById('anBest'),
+  anHitsMisses:       document.getElementById('anHitsMisses'),
+  anDuration:         document.getElementById('anDuration'),
+  analyticsCanvas:    document.getElementById('analyticsCanvas'),
+  btnToggleSettings:  document.getElementById('btnToggleSettings'),
+  hudSettingsPanel:   document.getElementById('hudSettingsPanel'),
+  btnCloseSettings:   document.getElementById('btnCloseSettings'),
+  slideRedThresh:     document.getElementById('slideRedThresh'),
+  slideNoiseThresh:   document.getElementById('slideNoiseThresh'),
+  valRedThresh:       document.getElementById('valRedThresh'),
+  valNoiseThresh:     document.getElementById('valNoiseThresh')
+};
+
+const state = {
+  current: AppState.WELCOME,
+  stream: null,
+  audioCtx: null,
+  isRunning: false,
+  animId: null,
+  markers: [],
+  calibrationPoints: [],
+  screenToTarget: null,
+  targetToScreen: null,
+  ambientBaseline: null,
+  hits: [],
+  misses: 0,
+  totalDetections: 0,
+  roundStartTime: 0,
+  timerInterval: null,
+  lastDetectionTime: 0,
+  settings: { redThreshold: 45, noiseThreshold: 30, debounceMs: 600, fpsLimit: 30 },
+  lastFrameTime: 0
+};
+
+const MARKER_LABELS = ['TL', 'TR', 'BR', 'BL'];
+const TARGET_W = 800;
+const TARGET_H = 600;
+const SCORE_WORDS = ["خارج الهدف", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة"];
+
+function transitionTo(newState) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  els.analyticsSheet.classList.remove('active');
+  els.hudSettingsPanel.style.display = 'none';
+  state.current = newState;
+
+  const ctx = els.overlayCanvas.getContext('2d');
+  ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+
+  switch (newState) {
+    case AppState.WELCOME:
+      els.welcomeScreen.classList.add('active');
+      stopCamera();
+      break;
+    case AppState.CALIBRATION:
+      els.calibrationScreen.classList.add('active');
+      startCamera().then(() => {
+        initCalibrationMarkers();
+        resizeCanvases();
+      });
+      break;
+    case AppState.LOBBY:
+      els.lobbyScreen.classList.add('active');
+      state.isRunning = false;
+      clearInterval(state.timerInterval);
+      break;
+    case AppState.ACTIVE:
+      els.activeScreen.classList.add('active');
+      startRound();
+      break;
+    case AppState.ANALYTICS:
+      els.analyticsSheet.classList.add('active');
+      state.isRunning = false;
+      clearInterval(state.timerInterval);
+      renderAnalytics();
+      break;
+  }
+}
+
+function initAudio() {
+  if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+}
+
+function playSound(freq, duration, type='sine', volume=0.1) {
+  if (!state.audioCtx) return;
+  const ctx = state.audioCtx, osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = type; osc.frequency.setValueAtTime(freq, ctx.currentTime);
+  gain.gain.setValueAtTime(volume, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+  osc.start(); osc.stop(ctx.currentTime + duration);
+}
+
+function speakScore(score) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const text = SCORE_WORDS[score];
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ar-EG';
+  utterance.rate = 1.15;
+  window.speechSynthesis.speak(utterance);
+}
+
+async function startCamera() {
+  if (state.stream) return;
+  try {
+    const constraints = {
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    };
+    state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+    els.cameraVideo.srcObject = state.stream;
+    await els.cameraVideo.play();
+    setupAnalysisCanvas();
+  } catch (err) {
+    showAlert('فشل تشغيل الكاميرا', 'يرجى تفعيل صلاحية الكاميرا وفتح الرابط عبر بيئة آمنة HTTPS.');
+  }
+}
+
+function stopCamera() {
+  state.isRunning = false;
+  if (state.animId) cancelAnimationFrame(state.animId);
+  if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+}
+
+function setupAnalysisCanvas() {
+  const v = els.cameraVideo;
+  if (!v.videoWidth) return;
+  const aspect = v.videoWidth / v.videoHeight;
+  els.analysisCanvas.width = 640;
+  els.analysisCanvas.height = Math.round(640 / aspect);
+}
+
+function resizeCanvases() {
+  const rect = els.cameraLayer.getBoundingClientRect();
+  els.overlayCanvas.width = rect.width;
+  els.overlayCanvas.height = rect.height;
+}
+window.addEventListener('resize', resizeCanvases);
+
+function getVideoRenderBounds() {
+  const rect = els.cameraLayer.getBoundingClientRect();
+  const v = els.cameraVideo;
+  if (!v.videoWidth) return { left: 0, top: 0, width: rect.width, height: rect.height };
+  const vr = v.videoWidth / v.videoHeight, cr = rect.width / rect.height;
+  let w, h, x, y;
+  if (vr > cr) { w = rect.width; h = w / vr; x = 0; y = (rect.height - h) / 2; }
+  else { h = rect.height; w = h * vr; x = (rect.width - w) / 2; y = 0; }
+  return { left: x, top: y, width: w, height: h };
+}
+
+function initCalibrationMarkers() {
+  els.markerLayer.innerHTML = '';
+  state.markers = [];
+  state.calibrationPoints = [];
+
+  const bounds = getVideoRenderBounds();
+  const defaults = [
+    [bounds.left + bounds.width * 0.25, bounds.top + bounds.height * 0.25],
+    [bounds.left + bounds.width * 0.75, bounds.top + bounds.height * 0.25],
+    [bounds.left + bounds.width * 0.75, bounds.top + bounds.height * 0.75],
+    [bounds.left + bounds.width * 0.25, bounds.top + bounds.height * 0.75]
+  ];
+
+  defaults.forEach((pos, i) => {
+    const el = document.createElement('div');
+    el.className = 'cal-marker';
+    el.style.left = pos[0] + 'px';
+    el.style.top = pos[1] + 'px';
+    el.innerHTML = `<div class="cal-marker-ring"></div><div class="cal-marker-label">${MARKER_LABELS[i]}</div>`;
+    els.markerLayer.appendChild(el);
+    state.markers.push(el);
+    state.calibrationPoints.push([pos[0], pos[1]]);
+    bindDrag(el, i);
+  });
+
+  drawCalibrationPolygon();
+  els.btnLockCalibration.disabled = false;
+}
+
+function bindDrag(el, index) {
+  const onPointerDown = (e) => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    el.dataset.dragging = "true";
+  };
+  const onPointerMove = (e) => {
+    if (el.dataset.dragging !== "true") return;
+    const layerRect = els.cameraLayer.getBoundingClientRect();
+    const bounds = getVideoRenderBounds();
+    let x = e.clientX - layerRect.left;
+    let y = e.clientY - layerRect.top;
+    
+    x = Math.max(bounds.left, Math.min(bounds.left + bounds.width, x));
+    y = Math.max(bounds.top, Math.min(bounds.top + bounds.height, y));
+    
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    state.calibrationPoints[index] = [x, y];
+    drawCalibrationPolygon();
+  };
+  const onPointerUp = (e) => { if (el.dataset.dragging === "true") el.removeAttribute('data-dragging'); };
+
+  el.addEventListener('pointerdown', onPointerDown);
+  el.addEventListener('pointermove', onPointerMove);
+  el.addEventListener('pointerup', onPointerUp);
+  el.addEventListener('pointercancel', onPointerUp);
+}
+
+function drawCalibrationPolygon() {
+  if (state.current !== AppState.CALIBRATION) return;
+  const ctx = els.overlayCanvas.getContext('2d');
+  ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+  const pts = state.calibrationPoints;
+  if (pts.length < 4) return;
+  ctx.strokeStyle = 'rgba(255, 69, 58, 0.9)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 4]);
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  ctx.lineTo(pts[1][0], pts[1][1]);
+  ctx.lineTo(pts[2][0], pts[2][1]);
+  ctx.lineTo(pts[3][0], pts[3][1]);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255, 69, 58, 0.05)';
+  ctx.fill();
+}
+
+function solveHomography(src, dst) {
+  const A = [], B = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i]; const [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u*x, -u*y]); B.push(u);
+    A.push([0, 0, 0, x, y, 1, -v*x, -v*y]); B.push(v);
+  }
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let max = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[max][i])) max = k;
+    [A[i], A[max]] = [A[max], A[i]]; [B[i], B[max]] = [B[max], B[i]];
+    for (let k = i + 1; k < n; k++) {
+      const f = A[k][i] / A[i][i];
+      for (let j = i; j < n; j++) A[k][j] -= f * A[i][j];
+      B[k] -= f * B[i];
+    }
+  }
+  const h = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    h[i] = B[i];
+    for (let j = i + 1; j < n; j++) h[i] -= A[i][j] * h[j];
+    h[i] /= A[i][i];
+  }
+  return [...h, 1];
+}
+
+function projectPoint(m, x, y) {
+  const d = m[6] * x + m[7] * y + 1;
+  return [(m[0] * x + m[1] * y + m[2]) / d, (m[3] * x + m[4] * y + m[5]) / d];
+}
+
+function pointInPolygon(p, vs) {
+  const x = p[0], y = p[1]; let inside = false;
+  for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+    const xi = vs[i][0], yi = vs[i][1], xj = vs[j][0], yj = vs[j][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function mapAnalysisToDisplay(ax, ay) {
+  const bounds = getVideoRenderBounds();
+  const dx = bounds.left + (ax / els.analysisCanvas.width) * bounds.width;
+  const dy = bounds.top + (ay / els.analysisCanvas.height) * bounds.height;
+  return [dx, dy];
+}
+
+function lockCalibration() {
+  const ctx = els.analysisCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(els.cameraVideo, 0, 0, els.analysisCanvas.width, els.analysisCanvas.height);
+  const frame = ctx.getImageData(0, 0, els.analysisCanvas.width, els.analysisCanvas.height);
+  state.ambientBaseline = new Uint8ClampedArray(frame.data);
+
+  const targetPts = [[0, 0], [TARGET_W, 0], [TARGET_W, TARGET_H], [0, TARGET_H]];
+  state.screenToTarget = solveHomography(state.calibrationPoints, targetPts);
+  state.targetToScreen = solveHomography(targetPts, state.calibrationPoints);
+
+  playSound(880, 0.15, 'sine', 0.2);
+  setTimeout(() => transitionTo(AppState.LOBBY), 300);
+}
+
+function startRound() {
+  state.hits = []; state.misses = 0; state.totalDetections = 0;
+  state.roundStartTime = Date.now(); state.lastDetectionTime = 0; state.isRunning = true;
+
+  els.cameraLayer.querySelectorAll('.score-popup').forEach(el => el.remove());
+  updateHUD();
+  state.timerInterval = setInterval(updateHUD, 100);
+  requestAnimationFrame(processFrame);
+}
+
+function updateHUD() {
+  const diff = Date.now() - state.roundStartTime;
+  els.hudTimer.textContent = formatTime(diff);
+  els.hudShots.textContent = state.hits.length;
+  els.hudScore.textContent = state.hits.reduce((s, h) => s + h.score, 0);
+}
+
+function formatTime(ms) {
+  const ts = Math.floor(ms / 1000), m = Math.floor(ts / 60).toString().padStart(2, '0');
+  const s = (ts % 60).toString().padStart(2, '0'), cs = Math.floor((ms % 1000) / 10).toString().padStart(2, '0');
+  return `${m}:${s}.${cs}`;
+}
+
+function detectLaser() {
+  const v = els.cameraVideo, c = els.analysisCanvas;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const w = c.width, h = c.height;
+  if (!w || !h || v.readyState < 2 || !state.ambientBaseline) return null;
+
+  ctx.drawImage(v, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, b = state.ambientBaseline;
+  const rt = state.settings.redThreshold, nt = state.settings.noiseThreshold;
+  
+  let sumX = 0, sumY = 0, totalPixels = 0;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const dR = d[idx] - b[idx];
+      if (dR > rt && Math.abs(d[idx+1] - b[idx+1]) < nt && d[idx] > d[idx+1] + 40) {
+        sumX += x; sumY += y; totalPixels++;
+      }
+    }
+  }
+  
+  if (totalPixels > 0) return { x: sumX / totalPixels, y: sumY / totalPixels };
+  return null;
+}
+
+function processFrame(ts) {
+  if (!state.isRunning) return;
+  state.animId = requestAnimationFrame(processFrame);
+
+  const interval = 1000 / state.settings.fpsLimit;
+  if (ts - state.lastFrameTime < interval) return;
+  state.lastFrameTime = ts;
+
+  const laser = detectLaser();
+  if (laser) {
+    els.hudLaserDot.classList.add('active');
+    handleDetection(laser.x, laser.y);
+  } else {
+    els.hudLaserDot.classList.remove('active');
+  }
+
+  drawActiveOverlay();
+}
+
+function drawActiveOverlay() {
+  const ctx = els.overlayCanvas.getContext('2d');
+  ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+  if (!state.targetToScreen) return;
+
+  const cx = TARGET_W / 2, cy = TARGET_H / 2, maxR = Math.min(cx, cy);
+  ctx.lineWidth = 1.5;
+
+  for (let i = 1; i <= 10; i++) {
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.08 + (i * 0.018)})`;
+    ctx.beginPath();
+    for (let theta = 0; theta <= Math.PI * 2; theta += 0.15) {
+      const tx = cx + (i / 10) * maxR * Math.cos(theta);
+      const ty = cy + (i / 10) * maxR * Math.sin(theta);
+      const [sx, sy] = projectPoint(state.targetToScreen, tx, ty);
+      if (theta === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath(); ctx.stroke();
+  }
+
+  const [scx, scy] = projectPoint(state.targetToScreen, cx, cy);
+  ctx.strokeStyle = 'rgba(48, 209, 88, 0.9)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(scx - 15, scy); ctx.lineTo(scx + 15, scy); ctx.moveTo(scx, scy - 15); ctx.lineTo(scx, scy + 15); ctx.stroke();
+
+  state.hits.forEach((hit, idx) => {
+    ctx.fillStyle = 'rgba(255, 69, 58, 0.95)'; ctx.beginPath(); ctx.arc(hit.dispX, hit.dispY, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(48, 209, 88, 0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(hit.dispX - 6, hit.dispY); ctx.lineTo(hit.dispX + 6, hit.dispY); ctx.moveTo(hit.dispX, hit.dispY - 6); ctx.lineTo(hit.dispX, hit.dispY + 6); ctx.stroke();
+    ctx.fillStyle = '#30D158'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center'; ctx.fillText(idx + 1, hit.dispX, hit.dispY - 8);
+  });
+}
+
+function handleDetection(ax, ay) {
+  const now = Date.now();
+  if (now - state.lastDetectionTime < state.settings.debounceMs) return;
+  state.lastDetectionTime = now;
+  state.totalDetections++;
+
+  const [dispX, dispY] = mapAnalysisToDisplay(ax, ay);
+  if (!pointInPolygon([dispX, dispY], state.calibrationPoints)) { state.misses++; speakScore(0); return; }
+
+  const [tX, tY] = projectPoint(state.screenToTarget, dispX, dispY);
+  const cx = TARGET_W / 2, cy = TARGET_H / 2, dist = Math.sqrt((tX - cx)**2 + (tY - cy)**2);
+  const maxValidRadius = Math.min(cx, cy);
+  
+  let score = 1;
+  if (dist <= maxValidRadius) score = Math.max(1, Math.min(10, 10 - Math.floor(dist / (maxValidRadius / 10))));
+
+  const prev = state.hits.length > 0 ? state.hits[state.hits.length - 1].time : state.roundStartTime;
+  state.hits.push({ dispX, dispY, tX, tY, score, time: now, split: now - prev });
+
+  showScorePopup(dispX, dispY, score);
+  playSound(523.25 + (score * 60), 0.15, 'sine', 0.25); speakScore(score); updateHUD();
+}
+
+function showScorePopup(x, y, score) {
+  const el = document.createElement('div'); el.className = 'score-popup'; el.textContent = score; el.style.left = x + 'px'; el.style.top = (y - 25) + 'px';
+  els.cameraLayer.appendChild(el);
+  setTimeout(() => { el.style.transform = 'translateY(-45px)'; el.style.opacity = '0'; }, 10);
+  setTimeout(() => el.remove(), 900);
+}
+
+function renderAnalytics() {
+  els.analyticsDate.textContent = new Date().toLocaleString('ar-EG');
+  const total = state.hits.length, accuracy = state.totalDetections > 0 ? Math.round((total / state.totalDetections) * 100) : 0;
+  let avgSplit = 0; if (total > 1) avgSplit = state.hits.slice(1).reduce((s, h) => s + h.split, 0) / (total - 1) / 1000;
+
+  els.anTotalShots.textContent = total; els.anAccuracy.textContent = accuracy + '%'; els.anSplit.textContent = avgSplit.toFixed(2) + 's';
+  els.anBest.textContent = total > 0 ? Math.max(...state.hits.map(h => h.score)) : 0; els.anHitsMisses.textContent = `${total} / ${state.misses}`;
+  els.anDuration.textContent = formatTime(Date.now() - state.roundStartTime).split('.')[0];
+  drawAnalyticsTarget();
+}
+
+function drawAnalyticsTarget() {
+  const c = els.analyticsCanvas, ctx = c.getContext('2d'), w = c.width, h = c.height, cx = w / 2, cy = h / 2, maxR = Math.min(cx, cy) * 0.92;
+  ctx.fillStyle = '#0B0F19'; ctx.fillRect(0, 0, w, h);
+  
+  for (let i = 10; i >= 1; i--) {
+    ctx.beginPath(); ctx.arc(cx, cy, (i / 10) * maxR, 0, Math.PI * 2);
+    ctx.fillStyle = (i === 10 || i === 9) ? '#111827' : (i % 2 === 0) ? '#1E293B' : '#151D2A'; ctx.fill();
+    ctx.strokeStyle = (i === 10) ? 'rgba(255, 69, 58, 0.6)' : 'rgba(255, 255, 255, 0.12)'; ctx.lineWidth = (i === 10) ? 2 : 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(i.toString(), cx + (i / 10) * maxR - 14, cy + 4); ctx.fillText(i.toString(), cx - (i / 10) * maxR + 14, cy + 4);
+  }
+
+  state.hits.forEach((hit, idx) => {
+    const hx = cx + (hit.tX - TARGET_W / 2) * (maxR / (TARGET_W / 2)), hy = cy + (hit.tY - TARGET_H / 2) * (maxR / (TARGET_H / 2));
+    ctx.beginPath(); ctx.arc(hx, hy, 12, 0, Math.PI * 2); ctx.fillStyle = 'rgba(48, 209, 88, 0.22)'; ctx.fill(); ctx.strokeStyle = '#30D158'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#FF453A'; ctx.fill();
+    
+    const txt = (idx + 1).toString(); ctx.font = 'bold 11px sans-serif';
+    const boxW = ctx.measureText(txt).width + 12, boxH = 16, boxX = hx + 10, boxY = hy - 18;
+    ctx.fillStyle = '#000000'; ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = '#30D158'; ctx.lineWidth = 1; ctx.strokeRect(boxX, boxY, boxW, boxH);
+    ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(txt, boxX + 6, boxY + 8);
+  });
+}
+
+/* 🕹️ ربط أحداث لوحة تحكم الفلاتر الحية */
+els.btnToggleSettings.addEventListener('click', () => {
+  const isHidden = els.hudSettingsPanel.style.display === 'none' || !els.hudSettingsPanel.style.display;
+  els.hudSettingsPanel.style.display = isHidden ? 'flex' : 'none';
+});
+els.btnCloseSettings.addEventListener('click', () => { els.hudSettingsPanel.style.display = 'none'; });
+
+els.slideRedThresh.addEventListener('input', (e) => {
+  const val = parseInt(e.target.value); state.settings.redThreshold = val; els.valRedThresh.textContent = val;
+});
+els.slideNoiseThresh.addEventListener('input', (e) => {
+  const val = parseInt(e.target.value); state.settings.noiseThreshold = val; els.valNoiseThresh.textContent = val;
+});
+
+els.btnGrantCamera.addEventListener('click', () => { initAudio(); els.btnGrantCamera.disabled = true; transitionTo(AppState.CALIBRATION); });
+els.btnLockCalibration.addEventListener('click', lockCalibration);
+els.btnStartRound.addEventListener('click', () => { transitionTo(AppState.ACTIVE); });
+els.btnRecalibrate.addEventListener('click', () => { transitionTo(AppState.CALIBRATION); });
+els.btnEndRound.addEventListener('click', () => { transitionTo(AppState.ANALYTICS); });
+els.btnNewRound.addEventListener('click', () => { transitionTo(AppState.LOBBY); });
+els.alertOk.addEventListener('click', () => els.alertOverlay.classList.remove('active'));
+els.btnSaveReport.addEventListener('click', () => {
+  const link = document.createElement('a'); link.download = `Report_${Date.now()}.png`; link.href = els.analyticsCanvas.toDataURL(); link.click();
+});
+
+function showAlert(title, msg) { els.alertTitle.textContent = title; els.alertMessage.textContent = msg; els.alertOverlay.classList.add('active'); }
+
+// تسجيل الـ Service Worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js')
+      .then(r => console.log('SW Registered:', r.scope))
+      .catch(e => console.error('SW Registration Failed:', e));
+  });
+}
+</script>
+</body>
+</html>

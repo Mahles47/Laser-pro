@@ -1,0 +1,36 @@
+const CACHE_NAME = 'laser-academy-v3';
+const ASSETS_TO_CACHE = [
+  './',
+  './index.html',
+  './manifest.json'
+];
+
+// مرحلة التثبيت وتخزين الملفات في كاش المتصفح
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(ASSETS_TO_CACHE))
+      .then(() => self.skipWaiting())
+  );
+});
+
+// تفعيل السيرفس وركر وتطهير الكاش القديم
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys().then(keys => Promise.all(
+      keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+    )).then(() => self.clients.claim())
+  );
+});
+
+// الاستجابة الفورية للملفات (تجعل التطبيق يفتح أوفلاين بسرعة صاروخية)
+self.addEventListener('fetch', event => {
+  event.respondWith(
+    caches.match(event.request).then(cachedResponse => {
+      return cachedResponse || fetch(event.request).catch(() => {
+        // إذا فشلت الشبكة والملف مش في الكاش، نرجع الصفحة الرئيسية
+        return caches.match('./index.html');
+      });
+    })
+  );
+});
